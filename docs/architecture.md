@@ -23,6 +23,10 @@ flowchart TD
   M --> L
 ```
 
+## Host integration
+
+NativeCookerCore is engine-independent and reads sources through IAssetProvider. The CLI supplies a loose-file provider; Open Shaders will provide effective engine-resolved streams and profile context. See [host integration](host-integration.md). Archive reading will be a separate lightweight target once the archive ABI exists.
+
 ## Responsibilities
 
 1. PG resolver: validate deployed PG output, discover static roots and resolve winning source dependencies and plugin overrides. Never assume the output directory contains the entire closure.

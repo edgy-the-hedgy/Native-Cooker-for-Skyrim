@@ -32,4 +32,4 @@ These are one architectural foundation. Implementation can proceed in dependency
 
 Unrelated profile assets, whole-world/cell preprocessing, terrain generation, animated/skinned geometry, runtime-generated textures, weather simulation, runtime companion/IPC, texture atlases, serialized GPU BLAS, alternate DX11 shading fallback, bundled game assets and automatic lossy conversion. Runtime renderer and engine hooks belong in Open Shaders, not Native Cooker.
 
-The implementation direction is C++23/CMake and CLI first. Native NIF parsing, plugin/archive resolution, DDS tooling and compression dependencies require selection and license verification. Do not port historical code until its license and provenance are established.
+The implementation direction is C++23/CMake, reusable library first with a standalone CLI adapter. The integrated Open Shaders provider takes priority over independent BSA/plugin parsing. See [host integration](host-integration.md). Native NIF parsing, plugin/archive resolution, DDS tooling and compression dependencies require selection and license verification. Do not port historical code until its license and provenance are established.

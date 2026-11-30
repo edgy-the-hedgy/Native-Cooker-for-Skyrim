@@ -1,6 +1,6 @@
 # DDS layout and canonical texture inventory
 
-Native Cooker 0.3.0 extends the PG-only inspect-pg dependency path. This is a read-only compiler foundation: no archive, GPU allocations or texture conversions are performed.
+Native Cooker 0.3.0 introduced the DDS reader; 0.4.0 accepts seekable host streams through the reusable core. The reader extends the PG-only inspect-pg dependency path. This is a read-only compiler foundation: no archive, GPU allocations or texture conversions are performed.
 
 ## Supported layouts
 

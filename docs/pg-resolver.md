@@ -32,6 +32,8 @@ Use PowerShell 7.4+ or another byte-preserving stdout redirect for the UTF-8 JSO
 
 ## Report
 
+Version 0.4.0 uses report schema 2. The header identifies the provider profile label/fingerprint instead of a physical Data directory. Source state and provenance are reported separately; absent loose files are unresolved rather than globally missing. Validated DDS records use dds_validated. The standalone command syntax is unchanged. See [host integration](host-integration.md).
+
 Header identifies report schema/stage and whether generated duplicate provenance is available. One sorted root record follows for each diff root and supported deployment-linked candidate. Each reports origin, status, declared source package where known, expected/actual CRC32 where available, and SHA-256/byte count when hashing succeeds. SHA-256 is a source digest, not a cooked resource identity.
 
 `crc_verified` means the effective bytes match PG's CRC32 expectation; it does not prove static shape support. `deployment_linked_unverified_content` means a generated duplicate is associated with the declared PG deployment, but lacks an expected hash. It is not certified for cooking until validated further. Other states describe missing, ambiguous, unsupported, changed or unreadable sources. Conflicting duplicate candidates not rooted by the diff are counted but not admitted.

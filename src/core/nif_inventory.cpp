@@ -5,7 +5,8 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
-#include <fstream>
+#include <istream>
+#include <utility>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -22,9 +23,9 @@ constexpr std::uint32_t max_string = 1024 * 1024;
 
 class Reader {
 public:
-    explicit Reader(const std::filesystem::path& path) : input(path, std::ios::binary)
+    explicit Reader(std::istream& source) : input(source)
     {
-        if (!input) throw std::runtime_error("cannot open NIF");
+        input.clear();
         input.seekg(0, std::ios::end);
         const auto end = input.tellg();
         if (end < 0) throw std::runtime_error("cannot size NIF");
@@ -94,7 +95,7 @@ private:
         return result;
     }
 
-    std::ifstream input;
+    std::istream& input;
     std::uint64_t size{}, pos{}, limit{};
 };
 
@@ -326,9 +327,9 @@ bool shape_type(const std::string& type)
 }
 }
 
-Json inspect_nif(const std::filesystem::path& path)
+Json inspect_nif(std::istream& source)
 {
-    Reader reader(path);
+    Reader reader(source);
     const auto index = read_index(reader);
     Json shapes = Json::array();
     std::uint64_t unsupported = 0;

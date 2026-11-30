@@ -7,7 +7,8 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <fstream>
+#include <istream>
+#include <utility>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -84,11 +85,11 @@ Format describe(DXGI_FORMAT format)
 }
 
 struct Reader {
-    std::ifstream file;
+    std::istream& file;
     U64 size{};
-    explicit Reader(const std::filesystem::path& path) : file(path, std::ios::binary)
+    explicit Reader(std::istream& source) : file(source)
     {
-        if (!file) throw std::runtime_error("cannot open DDS");
+        file.clear();
         file.seekg(0, std::ios::end);
         const auto end = file.tellg();
         if (end < 0) throw std::runtime_error("cannot size DDS");
@@ -170,9 +171,9 @@ U64 align(U64 n, U64 boundary)
 }
 }
 
-Json inspect_dds(const std::filesystem::path& path)
+Json inspect_dds(std::istream& source)
 {
-    Reader reader(path);
+    Reader reader(source);
     if (reader.word() != fourcc('D','D','S',' ') || reader.word() != 124)
         throw std::runtime_error("invalid DDS magic or header size");
     const auto flags = reader.word();
@@ -270,7 +271,7 @@ Json inspect_dds(const std::filesystem::path& path)
     if (source_offset != reader.size)
         throw std::runtime_error("unexpected trailing DDS bytes or unsupported row padding");
     const auto payload_bytes = source_offset - payload_offset;
-    const auto digest = digest_file_range(path, payload_offset, payload_bytes);
+    const auto digest = digest_stream_range(source, payload_offset, payload_bytes);
 
     // Deliberately conservative: format/alpha/cube interpretations are part
     // of identity. No cross-format view aliasing or material semantic merging.

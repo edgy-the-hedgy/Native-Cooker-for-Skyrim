@@ -19,13 +19,14 @@ The first intended consumer is [Open Shaders](https://github.com/edgy-the-hedgy/
 
 ## Status
 
-Initial C++23/CMake Windows CLI source now implements the first PG loose-root inventory milestone. Build/runtime verification is pending. The inspect-pg command now adds limited SSE NIF shape/material metadata inspection and loose DDS dependency hashing, validated native subresource layouts and conservative canonical payload candidates. Full NIF parsing, dependency closure, asset compilation, frozen archive ABI, consumer integration, benchmarks and release are not implemented. No legacy implementation has been copied. See [build and root resolver usage](docs/pg-resolver.md).
+NativeCookerCore is now a reusable C++23/CMake static library with a standalone CLI adapter and a host-provided asset API. Integrated Open Shaders cooking is the approved direction; the host integration is not implemented yet. Build/runtime verification is pending. The inspect-pg command now adds limited SSE NIF shape/material metadata inspection and loose DDS dependency hashing, validated native subresource layouts and conservative canonical payload candidates. Full NIF parsing, dependency closure, asset compilation, frozen archive ABI, consumer integration, benchmarks and release are not implemented. No legacy implementation has been copied. See [build and root resolver usage](docs/pg-resolver.md).
 
 ## Documentation
 
 - [Motivation](docs/motivation.md)
 - [Approved project scope and milestones](docs/project-scope.md)
 - [Architecture](docs/architecture.md)
+- [Host integration contract](docs/host-integration.md)
 - [Design principles](docs/design-principles.md)
 - [Initial implementation scope](docs/initial-implementation.md)
 - [PG root resolver: build and usage](docs/pg-resolver.md)

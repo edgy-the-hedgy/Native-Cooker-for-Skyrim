@@ -1,4 +1,4 @@
-#include "pg_resolver.h"
+#include <NativeCooker/Inventory.h>
 #include "source_digest.h"
 #include "nif_inventory.h"
 #include "dds_inventory.h"
@@ -8,8 +8,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <limits>
 #include <map>
 #include <optional>
@@ -22,98 +20,45 @@
 
 namespace cooker {
 namespace {
-namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
 constexpr std::string_view diff_name = "parallaxgen_diff.json";
 constexpr std::string_view dup_prefix = "meshes/_pgpatcher_dups/";
 
-std::string utf8(const fs::path& path)
+const char* state_name(SourceState state)
 {
-    const auto value = path.generic_u8string();
-    return {reinterpret_cast<const char*>(value.data()), value.size()};
-}
-
-fs::path from_utf8(std::string_view value)
-{
-    return fs::path(std::u8string(
-        reinterpret_cast<const char8_t*>(value.data()), value.size()));
-}
-
-std::string normalize_path(std::string value)
-{
-    std::replace(value.begin(), value.end(), '\\', '/');
-    if (value.empty() || value.front() == '/' || value.back() == '/')
-        throw std::runtime_error("invalid relative asset path");
-    auto wide = from_utf8(value).wstring();
-    if (wide.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
-        throw std::runtime_error("asset path too long");
-    const auto count = static_cast<int>(wide.size());
-    const int required = LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_LOWERCASE,
-        wide.data(), count, nullptr, 0, nullptr, nullptr, 0);
-    if (required <= 0)
-        throw std::runtime_error("cannot normalize asset path");
-    std::wstring folded(static_cast<std::size_t>(required), L'\0');
-    if (LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_LOWERCASE, wide.data(), count,
-        folded.data(), required, nullptr, nullptr, 0) != required)
-        throw std::runtime_error("cannot normalize asset path");
-
-    // Reject traversal, Windows stream syntax, device aliases and trailing
-    // spaces/dots, which otherwise can alias distinct logical asset paths.
-    std::wstring_view rest(folded);
-    while (!rest.empty()) {
-        const auto slash = rest.find(L'/');
-        const auto part = rest.substr(0, slash);
-        if (part.empty() || part == L"." || part == L".." ||
-            part.back() == L'.' || part.back() == L' ')
-            throw std::runtime_error("invalid asset path component");
-        for (const auto ch : part)
-            if (ch < 32 || std::wstring_view(L"<>:\"|?*\\").find(ch) != std::wstring_view::npos)
-                throw std::runtime_error("invalid asset path character");
-        auto stem = part.substr(0, part.find(L'.'));
-        while (!stem.empty() && stem.back() == L' ') stem.remove_suffix(1);
-        if (stem == L"con" || stem == L"prn" || stem == L"aux" || stem == L"nul" ||
-            stem == L"conin$" || stem == L"conout$" ||
-            (stem.size() == 4 && (stem.starts_with(L"com") || stem.starts_with(L"lpt")) &&
-                std::wstring_view(L"123456789\u00b9\u00b2\u00b3").find(stem[3]) != std::wstring_view::npos))
-            throw std::runtime_error("reserved asset path component");
-        if (slash == std::wstring_view::npos) break;
-        rest.remove_prefix(slash + 1);
+    switch (state) {
+    case SourceState::ready: return "ready";
+    case SourceState::missing: return "missing";
+    case SourceState::unresolved: return "unresolved";
+    case SourceState::ambiguous: return "ambiguous";
+    case SourceState::unsupported: return "unsupported";
+    case SourceState::unreadable: return "unreadable";
     }
-    return utf8(fs::path(folded));
+    return "unresolved";
 }
 
-bool same_component(const fs::path& a, const fs::path& b)
+std::istream& ready_stream(OpenedAsset& source)
 {
-    const auto& x = a.native();
-    const auto& y = b.native();
-    return CompareStringOrdinal(x.c_str(), -1, y.c_str(), -1, TRUE) == CSTR_EQUAL;
+    if (source.state != SourceState::ready || !source.bytes || !source.unchanged ||
+        !source.unchanged())
+        throw std::runtime_error("source not ready or revision unavailable");
+    source.bytes->clear();
+    source.bytes->seekg(0);
+    if (!*source.bytes) throw std::runtime_error("source is not seekable");
+    return *source.bytes;
 }
 
-bool within(const fs::path& root, const fs::path& child)
+void add_source_status(Json& row, const OpenedAsset& source)
 {
-    auto it = child.begin();
-    for (const auto& part : root) {
-        if (it == child.end() || !same_component(part, *it)) return false;
-        ++it;
-    }
-    return it != child.end();
+    row["source_state"] = state_name(source.state);
+    if (!source.provenance.empty()) row["source_provenance"] = source.provenance;
+    if (!source.reason.empty()) row["reason"] = source.reason;
 }
 
-// Only effective loose files inside the caller's canonical Data root are
-// supported. Vortex hardlinks work; external symlink/junction targets do not.
-fs::path checked_file(const fs::path& root, std::string_view relative)
+Json read_json(OpenedAsset& source)
 {
-    const auto result = fs::canonical(root / from_utf8(relative));
-    if (!within(root, result) || !fs::is_regular_file(result))
-        throw std::runtime_error("source is not a regular file within Data");
-    return result;
-}
-
-Json read_json(const fs::path& path)
-{
-    std::ifstream input(path, std::ios::binary);
-    if (!input) throw std::runtime_error("cannot open manifest");
+    auto& input = ready_stream(source);
     // JSON's default last-key-wins behavior would hide ambiguous provenance.
     std::vector<std::set<std::string>> keys;
     const auto callback = [&keys](int, Json::parse_event_t event, Json& value) {
@@ -124,7 +69,9 @@ Json read_json(const fs::path& path)
         } else if (event == Json::parse_event_t::object_end) keys.pop_back();
         return true;
     };
-    return Json::parse(input, callback);
+    auto result = Json::parse(input, callback);
+    if (!source.unchanged()) throw std::runtime_error("manifest revision changed");
+    return result;
 }
 
 std::uint32_t parse_crc(const Json& value)
@@ -151,14 +98,15 @@ struct DeploymentEntry {
 using Roots = std::map<std::string, Root>;
 using Deployment = std::map<std::string, DeploymentEntry>;
 
-Roots read_diff(const fs::path& root)
+Roots read_diff(IAssetProvider& provider)
 {
-    const auto diff = read_json(checked_file(root, diff_name));
+    auto source = provider.open(diff_name);
+    const auto diff = read_json(source);
     if (!diff.is_object())
         throw std::runtime_error("unsupported PG diff schema: expected path-to-record object");
     Roots roots;
     for (const auto& [raw, entry] : diff.items()) {
-        const auto path = normalize_path(raw);
+        const auto path = normalize_asset_path(raw);
         if (!entry.is_object() || !entry.contains("crc32patched"))
             throw std::runtime_error("unsupported PG diff schema: missing crc32patched");
         const auto expected = parse_crc(entry.at("crc32patched"));
@@ -168,9 +116,9 @@ Roots read_diff(const fs::path& root)
     return roots;
 }
 
-Deployment read_deployment(const fs::path& root)
+Deployment read_deployment(OpenedAsset& source)
 {
-    const auto doc = read_json(checked_file(root, "vortex.deployment.json"));
+    const auto doc = read_json(source);
     if (!doc.is_object() || !doc.contains("files") || !doc.at("files").is_array())
         throw std::runtime_error("unsupported Vortex deployment schema");
     Deployment deployment;
@@ -178,7 +126,7 @@ Deployment read_deployment(const fs::path& root)
         if (!item.is_object() || !item.contains("relPath") || !item.at("relPath").is_string() ||
             !item.contains("source") || !item.at("source").is_string())
             throw std::runtime_error("unsupported Vortex deployment entry");
-        const auto path = normalize_path(item.at("relPath").get<std::string>());
+        const auto path = normalize_asset_path(item.at("relPath").get<std::string>());
         const auto source = item.at("source").get<std::string>();
         if (source.empty())
             throw std::runtime_error("empty deployment source");
@@ -199,7 +147,7 @@ void emit(std::ostream& out, const Json& row)
     if (!out) throw std::runtime_error("cannot write root report");
 }
 
-Json inspect(const fs::path& data, const std::string& path, const Root& root,
+Json inspect(IAssetProvider& data, const std::string& path, const Root& root,
     const Deployment& deployment)
 {
     Json row{{"kind", "root"}, {"path", path},
@@ -218,20 +166,14 @@ Json inspect(const fs::path& data, const std::string& path, const Root& root,
         return row;
     }
     try {
-        std::error_code ec;
-        const auto source = data / from_utf8(path);
-        const auto exists = fs::exists(source, ec);
-        if (ec) throw std::runtime_error("cannot inspect effective source");
-        if (!exists) {
-            row["status"] = "missing";
+        auto source = data.open(path);
+        add_source_status(row, source);
+        if (source.state != SourceState::ready) {
+            row["status"] = state_name(source.state);
             return row;
         }
-        const auto resolved = checked_file(data, path);
-        const auto before_size = fs::file_size(resolved);
-        const auto before_time = fs::last_write_time(resolved);
-        const auto digest = digest_file(resolved);
-        if (digest.bytes != before_size || fs::file_size(resolved) != before_size ||
-            fs::last_write_time(resolved) != before_time) {
+        const auto digest = digest_stream(ready_stream(source));
+        if (digest.bytes != source.size || !source.unchanged()) {
             row["status"] = "source_changed_during_read";
             return row;
         }
@@ -255,13 +197,13 @@ std::string texture_path(const std::string& raw)
         !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, raw.data(),
             static_cast<int>(raw.size()), nullptr, 0))
         throw std::runtime_error("invalid texture path encoding");
-    auto path = normalize_path(raw);
+    auto path = normalize_asset_path(raw);
     if (!path.starts_with("textures/") || !path.ends_with(".dds"))
         throw std::runtime_error("unsupported texture path (requires textures/...dds)");
     return path;
 }
 
-Json inspect_dependency(const fs::path& data, const std::string& path,
+Json inspect_dependency(IAssetProvider& data, const std::string& path,
     const Deployment& deployment)
 {
     Json result{{"kind", "texture_dependency"}, {"path", path}};
@@ -274,35 +216,30 @@ Json inspect_dependency(const fs::path& data, const std::string& path,
         result["declared_source_package"] = source->second.source;
     }
     try {
-        std::error_code ec;
-        const auto candidate = data / from_utf8(path);
-        const bool exists = fs::exists(candidate, ec);
-        if (ec) throw std::runtime_error("cannot inspect texture");
-        if (!exists) {
-            result["status"] = "unresolved_loose_absent_bsa_not_searched";
+        auto asset = data.open(path);
+        add_source_status(result, asset);
+        if (asset.state != SourceState::ready) {
+            result["status"] = state_name(asset.state);
             return result;
         }
-        const auto resolved = checked_file(data, path);
-        const auto before_size = fs::file_size(resolved);
-        const auto before_time = fs::last_write_time(resolved);
-        const auto digest = digest_file(resolved);
-        if (digest.bytes != before_size || fs::file_size(resolved) != before_size ||
-            fs::last_write_time(resolved) != before_time) {
+        auto& stream = ready_stream(asset);
+        const auto digest = digest_stream(stream);
+        if (digest.bytes != asset.size || !asset.unchanged()) {
             result["status"] = "source_changed_during_read";
             return result;
         }
-        result["status"] = digest.bytes ? "loose_source_hashed" : "empty_source";
+        result["status"] = digest.bytes ? "source_hashed" : "empty_source";
         result["sha256"] = digest.sha256;
         result["source_bytes"] = digest.bytes;
         if (digest.bytes) {
             try {
-                auto dds = inspect_dds(resolved);
-                const auto after = digest_file(resolved);
+                auto dds = inspect_dds(stream);
+                const auto after = digest_stream(stream);
                 if (after.sha256 != digest.sha256 || after.bytes != digest.bytes ||
-                    fs::last_write_time(resolved) != before_time)
+                    !asset.unchanged())
                     throw std::runtime_error("DDS source changed during inspection");
                 result["dds"] = std::move(dds);
-                result["status"] = "loose_dds_validated";
+                result["status"] = "dds_validated";
             } catch (const std::exception& e) {
                 result["status"] = "dds_invalid_or_unsupported";
                 result["reason"] = e.what();
@@ -315,7 +252,7 @@ Json inspect_dependency(const fs::path& data, const std::string& path,
     return result;
 }
 
-void inspect_root_shapes(const fs::path& data, Json& root, const Deployment& deployment,
+void inspect_root_shapes(IAssetProvider& data, Json& root, const Deployment& deployment,
     Dependencies& dependencies, bool& incomplete)
 {
     // Generated candidates without independent expected content are not yet
@@ -327,13 +264,17 @@ void inspect_root_shapes(const fs::path& data, Json& root, const Deployment& dep
     }
     try {
         const auto path = root.at("path").get<std::string>();
-        const auto source = checked_file(data, path);
+        auto asset = data.open(path);
+        auto& source = ready_stream(asset);
+        const auto before = digest_stream(source);
+        if (before.sha256 != root.at("sha256").get<std::string>() || before.bytes != asset.size)
+            throw std::runtime_error("NIF revision changed before inspection");
         auto inventory = inspect_nif(source);
         // Verify the parser read a stable source revision before publishing
         // shape-to-dependency edges. Caller must keep the profile unchanged.
-        const auto after = digest_file(source);
+        const auto after = digest_stream(source);
         if (after.sha256 != root.at("sha256").get<std::string>() ||
-            after.bytes != root.at("source_bytes").get<std::uint64_t>())
+            after.bytes != root.at("source_bytes").get<std::uint64_t>() || !asset.unchanged())
             throw std::runtime_error("NIF source changed between hashing and inspection");
 
         if (inventory.at("unsupported_shape_count").get<std::uint64_t>() ||
@@ -354,7 +295,7 @@ void inspect_root_shapes(const fs::path& data, Json& root, const Deployment& dep
                         it = dependencies.emplace(key, inspect_dependency(data, key, deployment)).first;
                     slot["dependency_path"] = key;
                     slot["status"] = it->second.at("status");
-                    if (slot["status"] != "loose_dds_validated") incomplete = true;
+                    if (slot["status"] != "dds_validated") incomplete = true;
                 } catch (const std::exception& e) {
                     slot["status"] = "invalid_or_unsupported_texture_path";
                     slot["reason"] = e.what();
@@ -373,14 +314,15 @@ void inspect_root_shapes(const fs::path& data, Json& root, const Deployment& dep
 
 }
 
-int resolve_pg_roots(const fs::path& data_directory, std::ostream& out, bool inspect_shapes)
+int resolve_pg_roots(IAssetProvider& data, std::ostream& out, bool inspect_shapes)
 {
-    const auto data = fs::canonical(data_directory);
-    if (!fs::is_directory(data)) throw std::runtime_error("Data is not a directory");
+    const auto profile = data.profile();
+    if (!data.profile_is_current()) throw std::runtime_error("profile snapshot is stale");
     auto roots = read_diff(data);
     Deployment deployment;
-    const bool has_deployment = fs::exists(data / L"vortex.deployment.json");
-    if (has_deployment) deployment = read_deployment(data);
+    auto deployment_source = data.open("vortex.deployment.json");
+    const bool has_deployment = deployment_source.state == SourceState::ready;
+    if (has_deployment) deployment = read_deployment(deployment_source);
     const auto pg = deployment.find(std::string(diff_name));
     const bool pg_link = pg != deployment.end() && !pg->second.ambiguous;
     if (pg_link) {
@@ -394,9 +336,10 @@ int resolve_pg_roots(const fs::path& data_directory, std::ostream& out, bool ins
                 roots.try_emplace(path, Root{std::nullopt, false, true});
         }
     }
-    emit(out, Json{{"kind", "header"}, {"report_version", 1},
-        {"stage", inspect_shapes ? "pg_nif_metadata_inventory" : "pg_loose_root_inventory"}, {"schema", "path-crc32patched"},
-        {"data", utf8(data)}, {"vortex_manifest_present", has_deployment},
+    emit(out, Json{{"kind", "header"}, {"report_version", 2},
+        {"stage", inspect_shapes ? "pg_nif_metadata_inventory" : "pg_root_inventory"}, {"schema", "path-crc32patched"},
+        {"profile_label", profile.label}, {"profile_fingerprint", profile.fingerprint},
+        {"vortex_manifest_present", has_deployment}, {"vortex_manifest_state", state_name(deployment_source.state)},
         {"generated_duplicate_provenance_available", pg_link},
         {"dependency_closure_complete", false}});
 
@@ -422,7 +365,7 @@ int resolve_pg_roots(const fs::path& data_directory, std::ostream& out, bool ins
         target += value;
     };
     for (auto& [path, row] : dependencies) {
-        if (row["status"] == "loose_dds_validated") {
+        if (row["status"] == "dds_validated") {
             const auto& dds = row.at("dds");
             const auto key = dds.at("canonical_candidate_key").get<std::string>();
             const auto bytes = dds.at("payload_bytes").get<std::uint64_t>();
@@ -440,9 +383,13 @@ int resolve_pg_roots(const fs::path& data_directory, std::ostream& out, bool ins
         if (path.starts_with(dup_prefix) && nif_path(path) && entry.ambiguous)
             ++ambiguous_duplicates;
     if (ambiguous_duplicates) incomplete = true;
+    const auto current = data.profile();
+    const bool profile_current = data.profile_is_current() && current.label == profile.label &&
+        current.fingerprint == profile.fingerprint;
+    if (!profile_current) incomplete = true;
     emit(out, Json{{"kind", "summary"}, {"root_count", roots.size()},
         {"status_counts", counts}, {"ambiguous_duplicate_candidates", ambiguous_duplicates},
-        {"supported_inventory_complete", !incomplete},
+        {"supported_inventory_complete", !incomplete}, {"profile_snapshot_current", profile_current},
         {"shape_metadata_requested", inspect_shapes},
         {"supported_shape_inspection_complete", inspect_shapes && !incomplete && !inspection_incomplete},
         {"unique_texture_dependencies", dependencies.size()},

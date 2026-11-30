@@ -38,7 +38,7 @@ Deduplicate compatible canonical payloads once across the entire closure. Reuse 
 
 ## 7. Implementation direction and sequencing
 
-Prefer C++23/CMake, CLI first, bounded workers and SHA-256 content identity. Evaluate native NIF parsing, DirectXTex, plugin/BSA resolver options (including lessons from Mutagen), and DirectStorage-compatible compression tooling. Dependency selection, ABI layout, licenses and numeric packing thresholds must be resolved before dependent implementation; do not invent a compatibility subsystem to bypass a missing contract.
+Use C++23/CMake, reusable engine-independent core with CLI and host asset adapters, bounded workers and SHA-256 content identity. Integrated engine-resolved asset access takes priority; standalone BSA/plugin parsing is deferred. See [host integration](host-integration.md). Evaluate native NIF parsing, DirectXTex, plugin/BSA resolver options (including lessons from Mutagen), and DirectStorage-compatible compression tooling. Dependency selection, ABI layout, licenses and numeric packing thresholds must be resolved before dependent implementation; do not invent a compatibility subsystem to bypass a missing contract.
 
 Implement PG resolution first, then a vertical slice of one supported shape with its material and texture dependencies, then shared canonical optimization and archive publication. Expand coverage within PG roots only. No GUI or profile-wide scan prerequisite. All three compiler domains are P0.
 

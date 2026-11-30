@@ -5,7 +5,7 @@
 
 #include <array>
 #include <algorithm>
-#include <fstream>
+#include <istream>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -43,13 +43,10 @@ constexpr auto crc = crc_table();
 }
 
 namespace {
-SourceDigest digest(const std::filesystem::path& path, std::uint64_t offset,
+SourceDigest digest(std::istream& input, std::uint64_t offset,
     std::optional<std::uint64_t> length)
 {
-    std::ifstream input(path, std::ios::binary);
-    if (!input)
-        throw std::runtime_error("cannot open source");
-
+    input.clear();
     if (offset > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max()))
         throw std::runtime_error("source offset overflow");
     input.seekg(static_cast<std::streamoff>(offset));
@@ -112,13 +109,13 @@ SourceDigest digest(const std::filesystem::path& path, std::uint64_t offset,
 }
 }
 
-SourceDigest digest_file(const std::filesystem::path& path)
+SourceDigest digest_stream(std::istream& input)
 {
-    return digest(path, 0, std::nullopt);
+    return digest(input, 0, std::nullopt);
 }
-SourceDigest digest_file_range(const std::filesystem::path& path, std::uint64_t offset,
+SourceDigest digest_stream_range(std::istream& input, std::uint64_t offset,
     std::uint64_t length)
 {
-    return digest(path, offset, length);
+    return digest(input, offset, length);
 }
 }

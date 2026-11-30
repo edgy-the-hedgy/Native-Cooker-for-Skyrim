@@ -13,6 +13,10 @@ Approved direction, 2026-11-30. Consumer implementation is separate from the sta
 
 These observations are not proof of the cause of VRAM exhaustion.
 
+## Integrated cooking
+
+The approved first production workflow is an Open Shaders Cooker tab, explicit main-menu cooking against the effective game profile, atomic archive publication and next-launch activation. Engine resource and plugin access belongs in the Open Shaders host adapter, not NativeCookerCore. See [host integration](host-integration.md) for the newer Vol2 audit and identity correspondence requirement.
+
 ## Acquisition
 
 Engine static reference -> winning mesh and exact shape identity/revision -> archive lookup -> existing asynchronous acquisition scheduler -> canonical resource allocation/request -> fence completion/state transition -> immutable native scene/material publication.

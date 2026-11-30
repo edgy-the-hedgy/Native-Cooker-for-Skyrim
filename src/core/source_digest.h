@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include <filesystem>
+#include <iosfwd>
 #include <string>
 
 namespace cooker {
@@ -12,7 +12,7 @@ struct SourceDigest {
 };
 
 // Read the source once with bounded working memory.
-SourceDigest digest_file(const std::filesystem::path& path);
-SourceDigest digest_file_range(const std::filesystem::path& path, std::uint64_t offset,
+SourceDigest digest_stream(std::istream& input);
+SourceDigest digest_stream_range(std::istream& input, std::uint64_t offset,
     std::uint64_t length);
 }
