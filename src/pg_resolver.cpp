@@ -1,5 +1,6 @@
 #include "pg_resolver.h"
 #include "source_digest.h"
+#include "nif_inventory.h"
 
 #include <Windows.h>
 #include <nlohmann/json.hpp>
@@ -193,7 +194,7 @@ bool nif_path(std::string_view path)
 
 void emit(std::ostream& out, const Json& row)
 {
-    out << row.dump() << '\n';
+    out << row.dump(-1, ' ', false, Json::error_handler_t::replace) << '\n';
     if (!out) throw std::runtime_error("cannot write root report");
 }
 
@@ -245,9 +246,119 @@ Json inspect(const fs::path& data, const std::string& path, const Root& root,
     }
     return row;
 }
+using Dependencies = std::map<std::string, Json>;
+
+std::string texture_path(const std::string& raw)
+{
+    if (raw.empty() || raw.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()) ||
+        !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, raw.data(),
+            static_cast<int>(raw.size()), nullptr, 0))
+        throw std::runtime_error("invalid texture path encoding");
+    auto path = normalize_path(raw);
+    if (!path.starts_with("textures/") || !path.ends_with(".dds"))
+        throw std::runtime_error("unsupported texture path (requires textures/...dds)");
+    return path;
 }
 
-int resolve_pg_roots(const fs::path& data_directory, std::ostream& out)
+Json inspect_dependency(const fs::path& data, const std::string& path,
+    const Deployment& deployment)
+{
+    Json result{{"kind", "texture_dependency"}, {"path", path}};
+    const auto source = deployment.find(path);
+    if (source != deployment.end()) {
+        if (source->second.ambiguous) {
+            result["status"] = "ambiguous";
+            return result;
+        }
+        result["declared_source_package"] = source->second.source;
+    }
+    try {
+        std::error_code ec;
+        const auto candidate = data / from_utf8(path);
+        const bool exists = fs::exists(candidate, ec);
+        if (ec) throw std::runtime_error("cannot inspect texture");
+        if (!exists) {
+            result["status"] = "unresolved_loose_absent_bsa_not_searched";
+            return result;
+        }
+        const auto resolved = checked_file(data, path);
+        const auto before_size = fs::file_size(resolved);
+        const auto before_time = fs::last_write_time(resolved);
+        const auto digest = digest_file(resolved);
+        if (digest.bytes != before_size || fs::file_size(resolved) != before_size ||
+            fs::last_write_time(resolved) != before_time) {
+            result["status"] = "source_changed_during_read";
+            return result;
+        }
+        result["status"] = digest.bytes ? "loose_source_hashed" : "empty_source";
+        result["sha256"] = digest.sha256;
+        result["source_bytes"] = digest.bytes;
+    } catch (const std::exception& e) {
+        result["status"] = "source_unreadable_or_unsupported";
+        result["reason"] = e.what();
+    }
+    return result;
+}
+
+void inspect_root_shapes(const fs::path& data, Json& root, const Deployment& deployment,
+    Dependencies& dependencies, bool& incomplete)
+{
+    // Generated candidates without independent expected content are not yet
+    // admitted as verified shape sources.
+    if (root["status"] != "crc_verified") {
+        root["nif_inventory"] = Json{{"status", "not_admitted_unverified_root"}};
+        incomplete = true;
+        return;
+    }
+    try {
+        const auto path = root.at("path").get<std::string>();
+        const auto source = checked_file(data, path);
+        auto inventory = inspect_nif(source);
+        // Verify the parser read a stable source revision before publishing
+        // shape-to-dependency edges. Caller must keep the profile unchanged.
+        const auto after = digest_file(source);
+        if (after.sha256 != root.at("sha256").get<std::string>() ||
+            after.bytes != root.at("source_bytes").get<std::uint64_t>())
+            throw std::runtime_error("NIF source changed between hashing and inspection");
+
+        if (inventory.at("unsupported_shape_count").get<std::uint64_t>() ||
+            inventory.at("shape_count").get<std::uint64_t>() == 0)
+            incomplete = true;
+        for (auto& shape : inventory.at("shapes")) {
+            if (!shape.contains("lighting")) continue;
+            for (auto& slot : shape["lighting"]["texture_slots"]) {
+                const auto raw = slot.at("authored_path").get<std::string>();
+                if (raw.empty()) {
+                    slot["status"] = "empty_authored_slot";
+                    continue;
+                }
+                try {
+                    const auto key = texture_path(raw);
+                    auto it = dependencies.find(key);
+                    if (it == dependencies.end())
+                        it = dependencies.emplace(key, inspect_dependency(data, key, deployment)).first;
+                    slot["dependency_path"] = key;
+                    slot["status"] = it->second.at("status");
+                    if (slot["status"] != "loose_source_hashed") incomplete = true;
+                } catch (const std::exception& e) {
+                    slot["status"] = "invalid_or_unsupported_texture_path";
+                    slot["reason"] = e.what();
+                    incomplete = true;
+                }
+            }
+        }
+        root["geometry_class"] = "metadata_only_not_certified_static";
+        root["nif_inventory"] = std::move(inventory);
+    } catch (const std::exception& e) {
+        root["nif_inventory"] = Json{{"status", "invalid_or_unsupported_nif"},
+            {"reason", e.what()}};
+        incomplete = true;
+    }
+}
+
+}
+
+int resolve_pg_roots(const fs::path& data_directory, std::ostream& out, bool inspect_shapes)
 {
     const auto data = fs::canonical(data_directory);
     if (!fs::is_directory(data)) throw std::runtime_error("Data is not a directory");
@@ -269,21 +380,25 @@ int resolve_pg_roots(const fs::path& data_directory, std::ostream& out)
         }
     }
     emit(out, Json{{"kind", "header"}, {"report_version", 1},
-        {"stage", "pg_loose_root_inventory"}, {"schema", "path-crc32patched"},
+        {"stage", inspect_shapes ? "pg_nif_metadata_inventory" : "pg_loose_root_inventory"}, {"schema", "path-crc32patched"},
         {"data", utf8(data)}, {"vortex_manifest_present", has_deployment},
         {"generated_duplicate_provenance_available", pg_link},
         {"dependency_closure_complete", false}});
 
     std::map<std::string, std::uint64_t> counts;
     bool incomplete = !pg_link;
+    bool inspection_incomplete = false;
+    Dependencies dependencies;
     for (const auto& [path, root] : roots) {
-        const auto row = inspect(data, path, root, deployment);
+        auto row = inspect(data, path, root, deployment);
         const auto status = row.at("status").get<std::string>();
         ++counts[status];
         if (status != "crc_verified" && status != "deployment_linked_unverified_content")
             incomplete = true;
+        if (inspect_shapes) inspect_root_shapes(data, row, deployment, dependencies, inspection_incomplete);
         emit(out, row);
     }
+    for (const auto& [path, row] : dependencies) emit(out, row);
     std::uint64_t ambiguous_duplicates = 0;
     for (const auto& [path, entry] : deployment)
         if (path.starts_with(dup_prefix) && nif_path(path) && entry.ambiguous)
@@ -292,9 +407,12 @@ int resolve_pg_roots(const fs::path& data_directory, std::ostream& out)
     emit(out, Json{{"kind", "summary"}, {"root_count", roots.size()},
         {"status_counts", counts}, {"ambiguous_duplicate_candidates", ambiguous_duplicates},
         {"supported_inventory_complete", !incomplete},
+        {"shape_metadata_requested", inspect_shapes},
+        {"supported_shape_inspection_complete", inspect_shapes && !incomplete && !inspection_incomplete},
+        {"unique_texture_dependencies", dependencies.size()},
         {"dependency_closure_complete", false}, {"archive_produced", false}});
     out.flush();
     if (!out) throw std::runtime_error("cannot flush root report");
-    return incomplete ? 2 : 0;
+    return incomplete || inspection_incomplete ? 2 : 0;
 }
 }

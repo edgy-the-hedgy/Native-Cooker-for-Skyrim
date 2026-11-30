@@ -38,6 +38,10 @@ Header identifies report schema/stage and whether generated duplicate provenance
 
 Exit 0 means supported inventory processing completed without identified missing/ambiguous roots or unavailable generated-duplicate provenance. Exit 2 means incomplete inventory; exit 1 means fatal input/output or schema error. A complete root inventory does not imply a complete PG dependency closure. The report always marks dependency closure and archive production false.
 
+## Shape inspection
+
+The separate `inspect-pg` command adds SSE shape-level metadata and loose DDS dependency acquisition to this root inventory. See [NIF inventory](nif-inventory.md). It does not change the behavior of `resolve-pg`.
+
 ## Next scope
 
 Select a NIF parser and plugin/BSA resolution strategy with license/provenance review. Resolve exact static shape identities, texture/material dependencies and TXST overrides from verified roots. Extend the resolver only with supported winner evidence. Validate generated asset provenance against actual PG output where possible. Do not publish a cooked archive until the geometry/material/texture vertical slice and storage contract exist.

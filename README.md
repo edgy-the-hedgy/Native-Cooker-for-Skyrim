@@ -19,7 +19,7 @@ The first intended consumer is [Open Shaders](https://github.com/edgy-the-hedgy/
 
 ## Status
 
-Initial C++23/CMake Windows CLI source now implements the first PG loose-root inventory milestone. Build/runtime verification is pending. NIF parsing, dependency closure, asset compilation, frozen archive ABI, consumer integration, benchmarks and release are not implemented. No legacy implementation has been copied. See [build and root resolver usage](docs/pg-resolver.md).
+Initial C++23/CMake Windows CLI source now implements the first PG loose-root inventory milestone. Build/runtime verification is pending. The inspect-pg command now adds limited SSE NIF shape/material metadata inspection and loose DDS dependency hashing. Full NIF parsing, dependency closure, asset compilation, frozen archive ABI, consumer integration, benchmarks and release are not implemented. No legacy implementation has been copied. See [build and root resolver usage](docs/pg-resolver.md).
 
 ## Documentation
 
@@ -29,6 +29,7 @@ Initial C++23/CMake Windows CLI source now implements the first PG loose-root in
 - [Design principles](docs/design-principles.md)
 - [Initial implementation scope](docs/initial-implementation.md)
 - [PG root resolver: build and usage](docs/pg-resolver.md)
+- [SSE NIF metadata and dependency inspection](docs/nif-inventory.md)
 - [Open Shaders consumer and VRAM contract](docs/native-consumer.md)
 - Research: [Legacy companion](docs/research/legacy-companion.md) · [PG integration](docs/research/pg-integration.md) · [Asset resolution](docs/research/asset-resolution.md) · [DirectStorage](docs/research/directstorage.md) · [Texture compilation](docs/research/texture-compilation.md) · [Archive compaction](docs/research/archive-compaction.md)
 
