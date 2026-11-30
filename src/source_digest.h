@@ -13,4 +13,6 @@ struct SourceDigest {
 
 // Read the source once with bounded working memory.
 SourceDigest digest_file(const std::filesystem::path& path);
+SourceDigest digest_file_range(const std::filesystem::path& path, std::uint64_t offset,
+    std::uint64_t length);
 }

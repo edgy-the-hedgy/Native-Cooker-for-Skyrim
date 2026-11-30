@@ -1,6 +1,7 @@
 #include "pg_resolver.h"
 #include "source_digest.h"
 #include "nif_inventory.h"
+#include "dds_inventory.h"
 
 #include <Windows.h>
 #include <nlohmann/json.hpp>
@@ -293,6 +294,20 @@ Json inspect_dependency(const fs::path& data, const std::string& path,
         result["status"] = digest.bytes ? "loose_source_hashed" : "empty_source";
         result["sha256"] = digest.sha256;
         result["source_bytes"] = digest.bytes;
+        if (digest.bytes) {
+            try {
+                auto dds = inspect_dds(resolved);
+                const auto after = digest_file(resolved);
+                if (after.sha256 != digest.sha256 || after.bytes != digest.bytes ||
+                    fs::last_write_time(resolved) != before_time)
+                    throw std::runtime_error("DDS source changed during inspection");
+                result["dds"] = std::move(dds);
+                result["status"] = "loose_dds_validated";
+            } catch (const std::exception& e) {
+                result["status"] = "dds_invalid_or_unsupported";
+                result["reason"] = e.what();
+            }
+        }
     } catch (const std::exception& e) {
         result["status"] = "source_unreadable_or_unsupported";
         result["reason"] = e.what();
@@ -339,7 +354,7 @@ void inspect_root_shapes(const fs::path& data, Json& root, const Deployment& dep
                         it = dependencies.emplace(key, inspect_dependency(data, key, deployment)).first;
                     slot["dependency_path"] = key;
                     slot["status"] = it->second.at("status");
-                    if (slot["status"] != "loose_source_hashed") incomplete = true;
+                    if (slot["status"] != "loose_dds_validated") incomplete = true;
                 } catch (const std::exception& e) {
                     slot["status"] = "invalid_or_unsupported_texture_path";
                     slot["reason"] = e.what();
@@ -398,7 +413,28 @@ int resolve_pg_roots(const fs::path& data_directory, std::ostream& out, bool ins
         if (inspect_shapes) inspect_root_shapes(data, row, deployment, dependencies, inspection_incomplete);
         emit(out, row);
     }
-    for (const auto& [path, row] : dependencies) emit(out, row);
+    std::map<std::string, std::string> canonical_candidates;
+    std::uint64_t validated_textures = 0, candidate_aliases = 0;
+    std::uint64_t total_payload = 0, unique_payload = 0;
+    const auto accumulate = [](std::uint64_t& target, std::uint64_t value) {
+        if (value > std::numeric_limits<std::uint64_t>::max() - target)
+            throw std::runtime_error("texture inventory byte count overflow");
+        target += value;
+    };
+    for (auto& [path, row] : dependencies) {
+        if (row["status"] == "loose_dds_validated") {
+            const auto& dds = row.at("dds");
+            const auto key = dds.at("canonical_candidate_key").get<std::string>();
+            const auto bytes = dds.at("payload_bytes").get<std::uint64_t>();
+            const auto [it, inserted] = canonical_candidates.try_emplace(key, path);
+            row["canonical_candidate_path"] = it->second;
+            ++validated_textures;
+            accumulate(total_payload, bytes);
+            if (inserted) accumulate(unique_payload, bytes);
+            else ++candidate_aliases;
+        }
+        emit(out, row);
+    }
     std::uint64_t ambiguous_duplicates = 0;
     for (const auto& [path, entry] : deployment)
         if (path.starts_with(dup_prefix) && nif_path(path) && entry.ambiguous)
@@ -410,6 +446,12 @@ int resolve_pg_roots(const fs::path& data_directory, std::ostream& out, bool ins
         {"shape_metadata_requested", inspect_shapes},
         {"supported_shape_inspection_complete", inspect_shapes && !incomplete && !inspection_incomplete},
         {"unique_texture_dependencies", dependencies.size()},
+        {"validated_dds_count", validated_textures},
+        {"canonical_texture_candidates", canonical_candidates.size()},
+        {"candidate_texture_aliases", candidate_aliases},
+        {"validated_texture_payload_bytes", total_payload},
+        {"candidate_unique_payload_bytes", unique_payload},
+        {"candidate_duplicate_payload_bytes", total_payload - unique_payload},
         {"dependency_closure_complete", false}, {"archive_produced", false}});
     out.flush();
     if (!out) throw std::runtime_error("cannot flush root report");

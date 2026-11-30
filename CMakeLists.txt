@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(NativeCooker VERSION 0.2.0 LANGUAGES CXX)
+project(NativeCooker VERSION 0.3.0 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT MSVC)
     message(FATAL_ERROR "The initial Native Cooker CLI requires Windows and MSVC.")
@@ -8,6 +8,7 @@ endif()
 find_package(nlohmann_json 3.12 CONFIG REQUIRED)
 add_executable(native-cooker
     src/main.cpp
+    src/dds_inventory.cpp
     src/nif_inventory.cpp
     src/pg_resolver.cpp
     src/source_digest.cpp)

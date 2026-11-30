@@ -4,8 +4,10 @@
 #include <bcrypt.h>
 
 #include <array>
+#include <algorithm>
 #include <fstream>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -40,11 +42,18 @@ constexpr auto crc_table()
 constexpr auto crc = crc_table();
 }
 
-SourceDigest digest_file(const std::filesystem::path& path)
+namespace {
+SourceDigest digest(const std::filesystem::path& path, std::uint64_t offset,
+    std::optional<std::uint64_t> length)
 {
     std::ifstream input(path, std::ios::binary);
     if (!input)
         throw std::runtime_error("cannot open source");
+
+    if (offset > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max()))
+        throw std::runtime_error("source offset overflow");
+    input.seekg(static_cast<std::streamoff>(offset));
+    if (!input) throw std::runtime_error("cannot seek source");
 
     Algorithm algorithm;
     check(BCryptOpenAlgorithmProvider(&algorithm.value, BCRYPT_SHA256_ALGORITHM,
@@ -67,8 +76,9 @@ SourceDigest digest_file(const std::filesystem::path& path)
     SourceDigest result;
     std::uint32_t checksum = 0xffffffffu;
     for (;;) {
-        input.read(reinterpret_cast<char*>(buffer.data()),
-            static_cast<std::streamsize>(buffer.size()));
+        const auto request = length ? std::min<std::uint64_t>(buffer.size(), *length - result.bytes) : buffer.size();
+        if (!request) break;
+        input.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(request));
         const auto count = input.gcount();
         if (count > 0) {
             const auto size = static_cast<std::uint64_t>(count);
@@ -86,6 +96,8 @@ SourceDigest digest_file(const std::filesystem::path& path)
         if (input.eof())
             break;
     }
+    if (length && result.bytes != *length)
+        throw std::runtime_error("truncated source range");
     std::array<unsigned char, 32> digest{};
     check(BCryptFinishHash(hash.value, digest.data(),
         static_cast<ULONG>(digest.size()), 0), "cannot finish SHA-256 hash");
@@ -97,5 +109,16 @@ SourceDigest digest_file(const std::filesystem::path& path)
     }
     result.crc32 = checksum ^ 0xffffffffu;
     return result;
+}
+}
+
+SourceDigest digest_file(const std::filesystem::path& path)
+{
+    return digest(path, 0, std::nullopt);
+}
+SourceDigest digest_file_range(const std::filesystem::path& path, std::uint64_t offset,
+    std::uint64_t length)
+{
+    return digest(path, offset, length);
 }
 }
