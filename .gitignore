@@ -4,6 +4,7 @@
 /cache/
 /scratch/
 /benchmarks/local/
+*.nca
 *.dspack
 *.tmp
 # Build / IDE

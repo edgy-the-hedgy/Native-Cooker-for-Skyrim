@@ -1,33 +1,34 @@
 # Native Cooker for Skyrim
 
-An independent offline asset compilation framework for Skyrim Special Edition and Anniversary Edition. Native Cooker aims to transform the complete resolved dependency graph of a PGPatcher-processed mod profile into a compact, deduplicated, GPU-ready archive optimized for DirectStorage and DirectX 12.
+An independent offline static asset compiler for Skyrim Special Edition and Anniversary Edition. Native Cooker targets the resolved dependency closure rooted exclusively in PGPatcher (PG) output and converts supported static assets into a compact, deduplicated, GPU-ready archive designed for DirectStorage and DirectX 12.
 
 **Compact on disk. Compact in VRAM. Cheap to stream. Cheap to consume.**
 
-## Motivation
+## Initial scope
 
-Modern native renderers should not need to repeatedly parse Skyrim assets, discover material textures or acquire static texture data through a legacy graphics API. Native Cooker moves deterministic preparation offline so native renderers can acquire their own resources directly.
+- Verify effective PG-patched and generated assets against the active mod profile; follow their resolved dependencies, including assets outside the physical PG output directory.
+- Compile static geometry, static material recipes and textures as one P0 foundation.
+- Deduplicate compatible resource payloads across paths, shapes and material variants.
+- Preserve original texture fidelity by default; make individual mip ranges independently readable.
+- Produce one indexed archive with independently readable, decompressible chunks and a versioned consumer contract.
+- Enable Open Shaders to extend existing native geometry preparation with cooked assets, shared geometry/BLAS, native material metadata and budgeted residency.
 
-The initial intended consumer is [Open Shaders](https://github.com/edgy-the-hedgy/open-shaders), particularly its Full Native rendering mode. Native Cooker is a separate project, not an Open Shaders fork or a mandatory dependency of that project.
+Unrelated profile assets, dynamic geometry, world/cell cooking and a runtime companion are excluded.
 
-## Scope
-
-- Resolve winning meshes, textures, material definitions and their transitive dependencies from the effective mod profile, including assets outside the physical PG output.
-- Prioritize lossless, GPU-ready static texture compilation.
-- Deduplicate content and compact the archive without sacrificing required texture semantics.
-- Parse NIFs, classify static materials and convert static geometry into reusable native representations.
-- Produce one indexed archive with independently readable and decompressible chunks.
+The first intended consumer is [Open Shaders](https://github.com/edgy-the-hedgy/open-shaders), particularly Full Native on feat/dx12-vol2. Native Cooker remains an independent project, not a fork or mandatory dependency.
 
 ## Status
 
-Research and architecture only. No executable cooker, archive ABI, integration, benchmark or release exists yet. Language and license remain undecided; no legacy implementation has been copied.
+Approved initial architecture and implementation scope; no executable cooker, frozen archive ABI, consumer integration, benchmarks or release yet. C++23/CMake and an initial CLI are the preferred implementation direction; dependency and licensing decisions must be resolved before code reuse. No legacy implementation has been copied.
 
 ## Documentation
 
 - [Motivation](docs/motivation.md)
-- [Project scope and milestones](docs/project-scope.md)
+- [Approved project scope and milestones](docs/project-scope.md)
 - [Architecture](docs/architecture.md)
 - [Design principles](docs/design-principles.md)
+- [Initial implementation scope](docs/initial-implementation.md)
+- [Open Shaders consumer and VRAM contract](docs/native-consumer.md)
 - Research: [Legacy companion](docs/research/legacy-companion.md) · [PG integration](docs/research/pg-integration.md) · [Asset resolution](docs/research/asset-resolution.md) · [DirectStorage](docs/research/directstorage.md) · [Texture compilation](docs/research/texture-compilation.md) · [Archive compaction](docs/research/archive-compaction.md)
 
-Native Cooker is intended to be run locally against assets the user has installed. Do not commit or distribute cooked game or mod assets through this repository.
+Cook locally against installed assets. Never commit or distribute cooked game or mod assets through this repository.
