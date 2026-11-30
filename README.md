@@ -19,7 +19,7 @@ The first intended consumer is [Open Shaders](https://github.com/edgy-the-hedgy/
 
 ## Status
 
-Approved initial architecture and implementation scope; no executable cooker, frozen archive ABI, consumer integration, benchmarks or release yet. C++23/CMake and an initial CLI are the preferred implementation direction; dependency and licensing decisions must be resolved before code reuse. No legacy implementation has been copied.
+Initial C++23/CMake Windows CLI source now implements the first PG loose-root inventory milestone. Build/runtime verification is pending. NIF parsing, dependency closure, asset compilation, frozen archive ABI, consumer integration, benchmarks and release are not implemented. No legacy implementation has been copied. See [build and root resolver usage](docs/pg-resolver.md).
 
 ## Documentation
 
@@ -28,6 +28,7 @@ Approved initial architecture and implementation scope; no executable cooker, fr
 - [Architecture](docs/architecture.md)
 - [Design principles](docs/design-principles.md)
 - [Initial implementation scope](docs/initial-implementation.md)
+- [PG root resolver: build and usage](docs/pg-resolver.md)
 - [Open Shaders consumer and VRAM contract](docs/native-consumer.md)
 - Research: [Legacy companion](docs/research/legacy-companion.md) · [PG integration](docs/research/pg-integration.md) · [Asset resolution](docs/research/asset-resolution.md) · [DirectStorage](docs/research/directstorage.md) · [Texture compilation](docs/research/texture-compilation.md) · [Archive compaction](docs/research/archive-compaction.md)
 
