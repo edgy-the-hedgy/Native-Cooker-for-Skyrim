@@ -1,0 +1,15 @@
+# Local game/mod inputs and cooked output (never publish assets)
+/inputs/
+/output/
+/cache/
+/scratch/
+/benchmarks/local/
+*.dspack
+*.tmp
+# Build / IDE
+/build/
+/bin/
+/obj/
+.vs/
+.idea/
+*.user
