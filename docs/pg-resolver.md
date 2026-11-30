@@ -32,7 +32,7 @@ Use PowerShell 7.4+ or another byte-preserving stdout redirect for the UTF-8 JSO
 
 ## Report
 
-Version 0.4.0 uses report schema 2. The header identifies the provider profile label/fingerprint instead of a physical Data directory. Source state and provenance are reported separately; absent loose files are unresolved rather than globally missing. Validated DDS records use dds_validated. The standalone command syntax is unchanged. See [host integration](host-integration.md).
+Version 0.5.0 uses report schema 3. Host-generated PG evidence and per-shape material variants are reported where supplied; CLI does not claim authoritative plugin or generated-root coverage. Cancellation produces an explicitly incomplete summary and exit 3. The header identifies the provider profile label/fingerprint instead of a physical Data directory. Source state and provenance are reported separately; absent loose files are unresolved rather than globally missing. Validated DDS records use dds_validated. The standalone command syntax is unchanged. See [host integration](host-integration.md).
 
 Header identifies report schema/stage and whether generated duplicate provenance is available. One sorted root record follows for each diff root and supported deployment-linked candidate. Each reports origin, status, declared source package where known, expected/actual CRC32 where available, and SHA-256/byte count when hashing succeeds. SHA-256 is a source digest, not a cooked resource identity.
 

@@ -1,4 +1,5 @@
 #include "dds_inventory.h"
+#include "cancellation.h"
 #include "source_digest.h"
 
 #include <dxgiformat.h>
@@ -171,7 +172,7 @@ U64 align(U64 n, U64 boundary)
 }
 }
 
-Json inspect_dds(std::istream& source)
+Json inspect_dds(std::istream& source, std::stop_token stop)
 {
     Reader reader(source);
     if (reader.word() != fourcc('D','D','S',' ') || reader.word() != 124)
@@ -242,6 +243,7 @@ Json inspect_dds(std::istream& source)
     U64 upload_end = 0;
     for (U32 slice = 0; slice < slices; ++slice) {
         for (U32 mip = 0; mip < mips; ++mip) {
+            check_cancel(stop);
             const auto w = std::max(1u, width >> mip);
             const auto h = std::max(1u, height >> mip);
             const U64 columns = format.block ? (U64(w) + 3) / 4 : w;
@@ -271,7 +273,7 @@ Json inspect_dds(std::istream& source)
     if (source_offset != reader.size)
         throw std::runtime_error("unexpected trailing DDS bytes or unsupported row padding");
     const auto payload_bytes = source_offset - payload_offset;
-    const auto digest = digest_stream_range(source, payload_offset, payload_bytes);
+    const auto digest = digest_stream_range(source, payload_offset, payload_bytes, stop);
 
     // Deliberately conservative: format/alpha/cube interpretations are part
     // of identity. No cross-format view aliasing or material semantic merging.

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(NativeCooker VERSION 0.4.0 LANGUAGES CXX)
+project(NativeCooker VERSION 0.5.0 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT MSVC)
     message(FATAL_ERROR "Native Cooker currently requires Windows and MSVC.")

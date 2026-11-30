@@ -9,10 +9,10 @@
 int wmain(int argc, wchar_t** argv)
 {
     if (argc == 2 && std::wstring_view(argv[1]) == L"--help") {
-        std::cout << "Native Cooker 0.4.0\n"
+        std::cout << "Native Cooker 0.5.0\n"
             "Usage: native-cooker <resolve-pg|inspect-pg> --data <effective Data directory>\n"
             "Writes a JSON-lines root inventory to stdout.\n"
-            "Exit: 0 supported inventory complete, 2 incomplete, 1 fatal error.\n";
+            "Exit: 0 supported inventory complete, 2 incomplete, 3 cancelled, 1 fatal error.\n";
         return 0;
     }
     if (argc != 4 || (std::wstring_view(argv[1]) != L"resolve-pg" &&

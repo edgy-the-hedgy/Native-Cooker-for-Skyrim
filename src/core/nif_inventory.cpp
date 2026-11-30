@@ -1,4 +1,5 @@
 #include "nif_inventory.h"
+#include "cancellation.h"
 
 #include <nlohmann/json.hpp>
 
@@ -327,13 +328,14 @@ bool shape_type(const std::string& type)
 }
 }
 
-Json inspect_nif(std::istream& source)
+Json inspect_nif(std::istream& source, std::stop_token stop)
 {
     Reader reader(source);
     const auto index = read_index(reader);
     Json shapes = Json::array();
     std::uint64_t unsupported = 0;
     for (std::uint32_t id = 0; id < index.blocks.size(); ++id) {
+        check_cancel(stop);
         const auto& type = block_type(index, id);
         if (!shape_type(type)) continue;
         if (type != "BSTriShape" && type != "BSSubIndexTriShape") {

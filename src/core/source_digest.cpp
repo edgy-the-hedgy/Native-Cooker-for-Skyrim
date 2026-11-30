@@ -1,4 +1,5 @@
 #include "source_digest.h"
+#include "cancellation.h"
 
 #include <Windows.h>
 #include <bcrypt.h>
@@ -44,7 +45,7 @@ constexpr auto crc = crc_table();
 
 namespace {
 SourceDigest digest(std::istream& input, std::uint64_t offset,
-    std::optional<std::uint64_t> length)
+    std::optional<std::uint64_t> length, std::stop_token stop)
 {
     input.clear();
     if (offset > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max()))
@@ -73,6 +74,7 @@ SourceDigest digest(std::istream& input, std::uint64_t offset,
     SourceDigest result;
     std::uint32_t checksum = 0xffffffffu;
     for (;;) {
+        check_cancel(stop);
         const auto request = length ? std::min<std::uint64_t>(buffer.size(), *length - result.bytes) : buffer.size();
         if (!request) break;
         input.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(request));
@@ -109,13 +111,13 @@ SourceDigest digest(std::istream& input, std::uint64_t offset,
 }
 }
 
-SourceDigest digest_stream(std::istream& input)
+SourceDigest digest_stream(std::istream& input, std::stop_token stop)
 {
-    return digest(input, 0, std::nullopt);
+    return digest(input, 0, std::nullopt, stop);
 }
 SourceDigest digest_stream_range(std::istream& input, std::uint64_t offset,
-    std::uint64_t length)
+    std::uint64_t length, std::stop_token stop)
 {
-    return digest(input, offset, length);
+    return digest(input, offset, length, stop);
 }
 }

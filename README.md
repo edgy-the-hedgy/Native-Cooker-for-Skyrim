@@ -19,7 +19,7 @@ The first intended consumer is [Open Shaders](https://github.com/edgy-the-hedgy/
 
 ## Status
 
-NativeCookerCore is now a reusable C++23/CMake static library with a standalone CLI adapter and a host-provided asset API. Integrated Open Shaders cooking is the approved direction; the host integration is not implemented yet. Build/runtime verification is pending. The inspect-pg command now adds limited SSE NIF shape/material metadata inspection and loose DDS dependency hashing, validated native subresource layouts and conservative canonical payload candidates. Full NIF parsing, dependency closure, asset compilation, frozen archive ABI, consumer integration, benchmarks and release are not implemented. No legacy implementation has been copied. See [build and root resolver usage](docs/pg-resolver.md).
+NativeCookerCore is now a reusable C++23/CMake static library with a standalone CLI adapter and a host-provided asset API, generated-root evidence, per-shape override discovery and cooperative progress/cancellation. Integrated Open Shaders cooking is the approved direction; the host integration is not implemented yet. Build/runtime verification is pending. The inspect-pg command now adds limited SSE NIF shape/material metadata inspection and loose DDS dependency hashing, validated native subresource layouts and conservative canonical payload candidates. Full NIF parsing, dependency closure, asset compilation, frozen archive ABI, consumer integration, benchmarks and release are not implemented. No legacy implementation has been copied. See [build and root resolver usage](docs/pg-resolver.md).
 
 ## Documentation
 
